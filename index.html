@@ -190,6 +190,14 @@
   .nchip{display:flex;align-items:center;gap:5px;border:1px solid var(--line);border-radius:99px;padding:4px 10px;font-size:13px;background:#fff;cursor:pointer}
   .nchip.off{opacity:.45}
   td .rk-no{margin:0 auto}
+  .drop{display:block;border:2px dashed var(--orange);border-radius:14px;background:#fffaf2;padding:18px 14px;text-align:center;cursor:pointer;transition:background .2s}
+  .drop:hover,.drop.over{background:#fff1d9}
+  .drop b{font-family:'Jua';font-weight:400;font-size:18px;color:var(--brown);display:block;margin-bottom:2px}
+  .or{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:13px;margin:12px 0 8px}
+  .or:before,.or:after{content:"";flex:1;height:1px;background:var(--line)}
+  .prev{margin-top:10px}
+  .prev .tag{display:inline-block;padding:1px 8px;border-radius:99px;font-size:12px;background:#f1e4d3}
+  .prev .tag.new{background:#e3f3e8;color:#2d6e45} .prev .tag.chg{background:#fff1c9;color:#7a5a12} .prev .tag.bad{background:#fbe3df;color:#a3281d}
   .slips{display:none}
   .credit{text-align:center;margin:6px auto 0;padding:10px 16px calc(22px + env(safe-area-inset-bottom));
     font-family:'Montserrat',system-ui,sans-serif;font-size:10.5px;font-weight:500;letter-spacing:1px;color:var(--muted)}
@@ -718,7 +726,7 @@ function renderBoard(s, h) {
 
 /* ================= 교사 ================= */
 let T = { tab: "status", cls: "all", q: "", onlyNot: false, qs: null, qcls: null, students: [], pins: {},
-  rank: null, rcls: "all", nth: null, ncls: "all", nitem: "", nskip: new Set(),
+  rank: null, rcls: "all", nth: null, ncls: "all", nitem: "", nskip: new Set(), rtext: "", rdef: "", rprev: null, rsrc: "",
   nmsg: "아직 늦지 않았어! 남은 활동에서 스탬프를 하나씩 모아 보자.\n선생님이 응원할게!" };
 let LAST = null;   // 되돌리기용 마지막 작업
 const confirmOff = () => LS.get("st_confirmOff", true);
@@ -1078,15 +1086,115 @@ function refreshModal() {
 }
 
 /* ---------- 탭3: 명단 · PIN ---------- */
+/* 명단 읽기: 엑셀/CSV/붙여넣기 → [{cls,num,name}] */
+let XLSX_P = null;
+function loadXLSX() {
+  if (window.XLSX) return Promise.resolve(window.XLSX);
+  const srcs = ["https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js", "https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"];
+  const one = src => new Promise((res, rej) => { const sc = document.createElement("script"); sc.src = src; sc.onload = () => window.XLSX ? res(window.XLSX) : rej(); sc.onerror = rej; document.head.appendChild(sc); });
+  return XLSX_P = XLSX_P || one(srcs[0]).catch(() => one(srcs[1])).catch(e => { XLSX_P = null; throw e; });
+}
+function textToRows(t) {
+  const lines = t.replace(/\r/g, "").split("\n").filter(l => l.trim());
+  const tab = lines.some(l => l.includes("\t"));
+  return lines.map(l => tab ? l.split("\t") : l.split(/\s*,\s*|\s+/));
+}
+async function fileToRows(f) {
+  if (/\.(csv|txt)$/i.test(f.name)) {
+    const buf = await f.arrayBuffer(); let t = new TextDecoder("utf-8").decode(buf);
+    if (t.includes("�")) { try { t = new TextDecoder("euc-kr").decode(buf); } catch {} }
+    return textToRows(t.replace(/^﻿/, "").replace(/"/g, "").replace(/,/g, "\t"));
+  }
+  const X = await loadXLSX();
+  const wb = X.read(await f.arrayBuffer(), { type: "array" });
+  let best = [];
+  wb.SheetNames.forEach(n => { const r = X.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: false, defval: "" }); if (r.length > best.length) best = r; });
+  return best;
+}
+function parseRoster(raw, defCls) {
+  const rows = raw.map(r => r.map(c => String(c ?? "").replace(/ /g, " ").trim()));
+  const isNum = c => /^\d{1,2}$/.test(c), isHakbun = c => /^\d{5}$/.test(c);
+  const isName = c => /^[가-힣A-Za-z][가-힣A-Za-z ]{0,19}$/.test(c) && !/^(반|번호?|이름|성명|학년|학번|성별|남|여|비고)$/.test(c);
+  // 머리글 찾기
+  let H = null, start = 0;
+  for (let i = 0; i < Math.min(rows.length, 15); i++) {
+    const r = rows[i], f = re => r.findIndex(c => re.test(c.replace(/\s/g, "")));
+    const name = f(/^(이름|성명|학생명|학생이름|학생)$/);
+    if (name < 0) continue;
+    H = { name, cls: f(/^(학?반|반번호?)$/), num: f(/^(번호?|출석번호|학생번호)$/), hak: f(/^학번$/), gr: f(/^학년$/) }; start = i + 1; break;
+  }
+  const out = [], bad = []; let seq = 0;
+  const auto = !!defCls && !(H && (H.cls >= 0 || H.hak >= 0));
+  rows.slice(start).forEach((r, i) => {
+    if (!r.some(c => c)) return;
+    let cls = null, num = null, name = "";
+    if (H) {
+      name = (r[H.name] || "").replace(/\s+/g, "");
+      if (H.hak >= 0 && isHakbun(r[H.hak])) { cls = +r[H.hak].slice(1, 3); num = +r[H.hak].slice(3); }
+      if (H.cls >= 0 && r[H.cls]) { const m = r[H.cls].match(/(\d+)\s*-\s*(\d+)|(\d+)/); cls = m ? +(m[2] || m[3]) : cls; }
+      if (H.num >= 0 && /\d/.test(r[H.num])) num = +r[H.num].replace(/\D/g, "");
+    } else {
+      const cells = r.filter(c => c);
+      const hb = cells.find(isHakbun); const nm = cells.find(isName); const nums = cells.filter(isNum).map(Number);
+      name = (nm || "").replace(/\s+/g, "");
+      if (hb) { cls = +hb.slice(1, 3); num = +hb.slice(3); }
+      else if (nums.length >= 3) { cls = nums[nums.length - 2]; num = nums[nums.length - 1]; }
+      else if (nums.length === 2) { cls = nums[0]; num = nums[1]; }
+      else if (nums.length === 1) { num = nums[0]; }
+    }
+    if (defCls && (auto || !cls)) cls = +defCls;
+    if (name && !num && cls) num = ++seq; else if (num) seq = num;
+    if (name && cls && num && cls <= 30 && num <= 60) out.push({ cls, num, name });
+    else if (r.some(c => c)) bad.push({ line: start + i + 1, text: r.filter(c => c).join(" ") });
+  });
+  const map = new Map(); let dup = 0;
+  out.forEach(x => { const k = keyOf(x.cls, x.num); if (map.has(k)) dup++; map.set(k, x); });
+  const ok = [...map.values()].sort((a, b) => a.cls - b.cls || a.num - b.num);
+  return { ok, bad, dup, raw };
+}
+function paintRosterPreview(box) {
+  if (!box) return;
+  const P = T.rprev;
+  if (!P) { box.innerHTML = ""; return; }
+  const st = x => { const p = T.pins[keyOf(x.cls, x.num)]; return !p ? ["new", "새 학생"] : p.name === x.name ? ["", "그대로"] : ["chg", `이름 변경 (${esc(p.name)} →)`]; };
+  const nNew = P.ok.filter(x => !T.pins[keyOf(x.cls, x.num)]).length;
+  const byCls = [...new Set(P.ok.map(x => x.cls))].map(c => `${c}반 ${P.ok.filter(x => x.cls === c).length}명`).join(" · ");
+  box.innerHTML = P.ok.length ? `
+    <div class="toolbar" style="margin:4px 0 6px"><b class="jua" style="font-size:17px;color:var(--brown)">미리보기 · ${P.ok.length}명</b>
+      <span class="help">${esc(T.rsrc)} · ${byCls}${nNew ? ` · 새 학생 ${nNew}명` : ""}${P.dup ? ` · 중복 ${P.dup}건(마지막 것 사용)` : ""}</span></div>
+    <div class="tblwrap" style="max-height:300px"><table><thead><tr><th>반</th><th>번호</th><th>이름</th><th>상태</th></tr></thead><tbody>
+      ${P.ok.map(x => { const [c, t] = st(x); return `<tr><td>${x.cls}</td><td>${x.num}</td><td class="nm">${esc(x.name)}</td><td><span class="tag ${c}">${t}</span></td></tr>`; }).join("")}
+    </tbody></table></div>
+    ${P.bad.length ? `<p class="help" style="margin:6px 0 0"><span class="tag bad">건너뜀 ${P.bad.length}줄</span> ${P.bad.slice(0, 3).map(b => esc(b.text)).join(" / ")}${P.bad.length > 3 ? " …" : ""}</p>` : ""}
+    <div class="toolbar" style="margin-top:10px"><button class="btn coral" id="imp">${P.ok.length}명 등록하기</button><button class="btn light sm" id="rclr">비우기</button></div>`
+    : `<p class="help"><span class="tag bad">명단을 찾지 못했어요</span> 반·번호·이름이 들어 있는지, 이름만 있다면 위에서 반을 골랐는지 확인하세요.</p>`;
+  const imp = $("#imp", box);
+  if (imp) imp.onclick = async () => {
+    imp.disabled = true; imp.textContent = "등록 중…";
+    try { await DB.upsertRoster(P.ok); toast(`${P.ok.length}명 등록 완료`); T.rprev = null; T.rtext = ""; const ta = $("#ta"); if (ta) ta.value = ""; paintRosterPreview(box); }
+    catch (e) { console.error(e); imp.disabled = false; imp.textContent = `${P.ok.length}명 등록하기`; toast("등록 실패: 교사 로그인·보안 규칙을 확인하세요"); }
+  };
+  const clr = $("#rclr", box);
+  if (clr) clr.onclick = () => { T.rprev = null; T.rtext = ""; const ta = $("#ta"); if (ta) ta.value = ""; paintRosterPreview(box); };
+}
+
 function drawRoster(v) {
   const pins = Object.entries(T.pins).map(([k, p]) => ({ k, ...p })).sort((a, b) => a.cls - b.cls || a.num - b.num);
   v.innerHTML = `
     <div class="sec">
-      <h3 class="jua">① 명단 붙여넣기</h3>
-      <p class="help">엑셀에서 <b>반 · 번호 · 이름</b> 세 열을 복사해 붙여넣거나, 한 줄에 <code>1,3,홍길동</code>처럼 입력하세요.<br>
-        처음 넣는 학생은 4자리 PIN이 자동으로 만들어지고, 이미 있는 학생은 PIN과 스탬프가 그대로 유지됩니다(이름만 갱신). 전학생 한 명만 추가할 때도 한 줄만 넣으면 됩니다.</p>
-      <textarea id="ta" placeholder="1	1	김가람&#10;1	2	이나래&#10;2	1	박다온"></textarea>
-      <div class="toolbar" style="margin-top:8px"><button class="btn coral" id="imp">명단 등록</button><span class="help" id="imsg"></span></div>
+      <h3 class="jua">① 명단 넣기</h3>
+      <p class="help" style="margin:0 0 10px">엑셀 파일을 그대로 올리거나, 엑셀에서 복사해 붙여넣으면 됩니다. <b>반·번호·이름</b> 열을 알아서 찾아요. 나이스 학번(30105) 형식도 됩니다.
+        이미 있는 학생은 PIN과 스탬프가 그대로 유지되고 이름만 갱신돼요.</p>
+      <label class="drop" id="drop"><b>엑셀·CSV 파일 올리기</b><span class="help">여기를 누르거나 파일을 끌어다 놓으세요 (.xlsx .xls .csv)</span>
+        <input type="file" id="rfile" accept=".xlsx,.xls,.csv,.txt" hidden></label>
+      <div class="toolbar" style="margin-top:8px;justify-content:center"><button class="btn light sm" id="rtpl">빈 명단 양식(엑셀) 내려받기</button></div>
+      <div class="or">또는 붙여넣기</div>
+      <div class="toolbar">
+        <select id="rdef"><option value="">반 자동 인식</option>${Array.from({ length: 15 }, (_, i) => `<option value="${i + 1}" ${T.rdef == i + 1 ? "selected" : ""}>${i + 1}반으로 넣기</option>`).join("")}</select>
+        <span class="help">이름만 붙여넣을 땐 반을 고르세요. 번호는 위에서부터 1, 2, 3… 순서로 붙어요.</span>
+      </div>
+      <textarea id="ta" placeholder="예시 1) 엑셀에서 반·번호·이름 세 칸을 복사해 붙여넣기&#10;예시 2) 반을 고르고 출석부 이름만 한 줄에 한 명씩&#10;김가람&#10;이나래&#10;박다온">${esc(T.rtext)}</textarea>
+      <div id="rprev" class="prev"></div>
     </div>
     <div class="sec">
       <h3 class="jua">② 학생 PIN 목록 (${pins.length}명)</h3>
@@ -1100,15 +1208,30 @@ function drawRoster(v) {
           <td><button class="btn light sm" data-nm="${p.k}">이름</button> <button class="btn light sm" data-rp="${p.k}">PIN 재발급</button> <button class="btn danger sm" data-rm="${p.k}">삭제</button></td></tr>`).join("")}
         </tbody></table></div>` : `<p class="help">아직 등록된 학생이 없습니다.</p>`}
     </div>`;
-  $("#imp").onclick = async () => {
-    const rows = $("#ta").value.split(/\r?\n/).map(l => l.trim()).filter(Boolean).map(l => l.split(/\t|,/).map(x => x.trim()))
-      .filter(a => a.length >= 3 && /^\d+$/.test(a[0]) && /^\d+$/.test(a[1]) && a[2]).map(a => ({ cls: Number(a[0]), num: Number(a[1]), name: a[2] }));
-    if (!rows.length) return ($("#imsg").textContent = "형식을 확인하세요: 반, 번호, 이름");
-    $("#imp").disabled = true; $("#imsg").textContent = "등록 중…";
-    try { await DB.upsertRoster(rows); $("#ta").value = ""; $("#imsg").textContent = ""; toast(`${rows.length}명 등록 완료`); }
-    catch (e) { console.error(e); $("#imsg").textContent = "등록 실패: 교사 로그인·보안 규칙을 확인하세요."; }
-    $("#imp").disabled = false;
+  const showPrev = () => paintRosterPreview($("#rprev"));
+  const fromText = () => { T.rtext = $("#ta").value; T.rsrc = "붙여넣기"; T.rprev = T.rtext.trim() ? parseRoster(textToRows(T.rtext), T.rdef) : null; showPrev(); };
+  let tmr; $("#ta").oninput = () => { clearTimeout(tmr); tmr = setTimeout(fromText, 250); };
+  $("#rdef").onchange = e => { T.rdef = e.target.value; if (T.rsrc === "붙여넣기") fromText(); else if (T.rprev && T.rprev.raw) { T.rprev = parseRoster(T.rprev.raw, T.rdef); showPrev(); } };
+  const takeFile = async f => {
+    if (!f) return;
+    try {
+      const rows = await fileToRows(f);
+      T.rsrc = f.name; T.rprev = parseRoster(rows, T.rdef); showPrev();
+      if (!T.rprev.ok.length) toast("명단을 찾지 못했어요. 반·번호·이름 열이 있는지 확인하세요");
+    } catch (e) { console.error(e); toast("파일을 읽지 못했어요. 엑셀(.xlsx)이나 CSV로 저장해 다시 올려 주세요"); }
+    $("#rfile").value = "";
   };
+  $("#rfile").onchange = e => takeFile(e.target.files[0]);
+  const dz = $("#drop");
+  dz.ondragover = e => { e.preventDefault(); dz.classList.add("over"); };
+  dz.ondragleave = () => dz.classList.remove("over");
+  dz.ondrop = e => { e.preventDefault(); dz.classList.remove("over"); takeFile(e.dataTransfer.files[0]); };
+  $("#rtpl").onclick = async () => {
+    const aoa = [["반", "번호", "이름"], [1, 1, "김가람"], [1, 2, "이나래"], [2, 1, "박다온"]];
+    try { const X = await loadXLSX(); const wb = X.utils.book_new(); const ws = X.utils.aoa_to_sheet(aoa); ws["!cols"] = [{ wch: 6 }, { wch: 6 }, { wch: 12 }]; X.utils.book_append_sheet(wb, ws, "명단"); X.writeFile(wb, "스탬프투어_명단양식.xlsx"); }
+    catch { download("스탬프투어_명단양식.csv", csvText(aoa)); }
+  };
+  showPrev();
   v.querySelectorAll("[data-nm]").forEach(b => b.onclick = async () => { const p = T.pins[b.dataset.nm]; const nm = prompt("새 이름", p.name); if (nm && nm.trim()) { await DB.updateName(b.dataset.nm, nm.trim()); toast("이름을 바꿨어요"); } });
   v.querySelectorAll("[data-rp]").forEach(b => b.onclick = async () => { if (confirm("새 PIN을 발급할까요? 스탬프는 유지됩니다.")) { await DB.resetPin(b.dataset.rp); toast("재발급 완료"); } });
   v.querySelectorAll("[data-rm]").forEach(b => b.onclick = async () => { if (confirm("이 학생과 스탬프 기록을 삭제할까요? (되돌릴 수 없음)")) { await DB.removeStudent(b.dataset.rm); toast("삭제했습니다"); } });
