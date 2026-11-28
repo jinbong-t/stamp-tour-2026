@@ -778,10 +778,17 @@ function teacherHome() {
   unsub = () => { u1(); u2(); };
 }
 
+let LAST_TAB = null;
 function drawTeacher() {
   app.querySelectorAll(".tab[data-t]").forEach(b => b.classList.toggle("on", b.dataset.t === T.tab));
   const v = $("#tv"); if (!v) return;
+  // 같은 탭을 다시 그릴 때(도장 찍기 등)는 페이지·표 스크롤 위치를 그대로 유지
+  const same = LAST_TAB === T.tab; LAST_TAB = T.tab;
+  const winY = window.scrollY, boxes = same ? [...v.querySelectorAll(".tblwrap, .log")].map(e => [e.scrollTop, e.scrollLeft]) : [];
   ({ status: drawStatus, quick: drawQuick, rank: drawRank, care: drawCare, roster: drawRoster, config: drawConfig, admin: drawAdmin })[T.tab](v);
+  if (!same) return;
+  v.querySelectorAll(".tblwrap, .log").forEach((e, i) => { if (boxes[i]) { e.scrollTop = boxes[i][0]; e.scrollLeft = boxes[i][1]; } });
+  window.scrollTo(0, winY);
 }
 
 const has = (s, sid) => !!(s.stamps && s.stamps[sid]);
