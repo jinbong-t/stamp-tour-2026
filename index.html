@@ -766,6 +766,7 @@ function teacherHome() {
       <button class="tab" data-t="care">독려 명단</button>
       <button class="tab" data-t="roster">명단 · PIN</button>
       <button class="tab" data-t="config">스탬프 항목</button>
+      <button class="tab" data-t="award">인증서 · 상장</button>
       <button class="tab" data-t="admin">기록 · 초기화</button>
     </div>
     <div id="tv"></div>
@@ -785,7 +786,7 @@ function drawTeacher() {
   // 같은 탭을 다시 그릴 때(도장 찍기 등)는 페이지·표 스크롤 위치를 그대로 유지
   const same = LAST_TAB === T.tab; LAST_TAB = T.tab;
   const winY = window.scrollY, boxes = same ? [...v.querySelectorAll(".tblwrap, .log")].map(e => [e.scrollTop, e.scrollLeft]) : [];
-  ({ status: drawStatus, quick: drawQuick, rank: drawRank, care: drawCare, roster: drawRoster, config: drawConfig, admin: drawAdmin })[T.tab](v);
+  ({ status: drawStatus, quick: drawQuick, rank: drawRank, care: drawCare, roster: drawRoster, config: drawConfig, award: drawAward, admin: drawAdmin })[T.tab](v);
   if (!same) return;
   v.querySelectorAll(".tblwrap, .log").forEach((e, i) => { if (boxes[i]) { e.scrollTop = boxes[i][0]; e.scrollLeft = boxes[i][1]; } });
   window.scrollTo(0, winY);
@@ -1250,6 +1251,173 @@ function drawRoster(v) {
       <b>3학년 ${p.cls}반 ${p.num}번 ${esc(p.name)}</b><div class="pin">PIN ${esc(p.pin)}</div><div style="font-size:11px;word-break:break-all">${esc(url)}</div></div>`).join("");
     window.print();
   };
+}
+
+/* ---------- 탭: 인증서 · 상장 (완주 인증서 일괄 출력 + 시상 판넬) ---------- */
+const AWD_FONTS = "https://fonts.googleapis.com/css2?family=Nanum+Myeongjo:wght@800&family=Gowun+Batang:wght@400;700&family=Jua&family=Black+Han+Sans&display=swap";
+const AWD = Object.assign({ date: "2026-12-18", prefix: "제 2026-", cls: "all",
+  panels: [
+    { title: "환상의 사제 하모니상", eng: "BEST HARMONY AWARD", msg: "선생님과 학생이 한마음으로 무대를 만들어\n가장 아름다운 하모니를 들려준 팀에게 이 상을 드립니다.", theme: "gold" },
+    { title: "베스트 커플상", eng: "BEST COUPLE AWARD", msg: "무대 위 찰떡 호흡으로 모두를 웃고 설레게 한\n최고의 커플에게 이 상을 드립니다.", theme: "love" }
+  ], event: "2026 우신중학교 사제동행 가요제", from: "우신중학교 3학년부" }, LS.get("st_awd", {}));
+const saveAwd = () => LS.set("st_awd", AWD);
+const awdDate = (fmt) => { const [y, m, d] = (AWD.date || "").split("-").map(Number); if (!y) return ""; return fmt === "dot" ? `${y}. ${m}. ${d}.` : `${y}년 ${m}월 ${d}일`; };
+
+/* 공통: 깔끔한 두 줄 테두리 */
+function awdFrame(W, H, c, c2, inset, s) {
+  const r = (i, w, col) => '<rect x="' + i + '" y="' + i + '" width="' + (W - 2 * i) + '" height="' + (H - 2 * i) + '" fill="none" stroke="' + col + '" stroke-width="' + w + '"/>';
+  return '<svg viewBox="0 0 ' + W + ' ' + H + '" style="position:absolute;inset:0;width:' + W + 'mm;height:' + H + 'mm">' + r(inset, 1.6 * s, c) + r(inset + 2.6 * s, .35 * s, c2) + '</svg>';
+}
+const AWD_SUN = (() => { let s = '<svg viewBox="0 0 100 50">'; for (let i = 0; i <= 18; i++) { const a = Math.PI * (i / 18); s += '<line x1="' + (50 + 14 * Math.cos(a)) + '" y1="' + (48 - 14 * Math.sin(a)) + '" x2="' + (50 + (i % 2 ? 36 : 46) * Math.cos(a)) + '" y2="' + (48 - (i % 2 ? 36 : 46) * Math.sin(a)) + '" stroke="#c9973a" stroke-width="1.4" stroke-linecap="round"/>'; }
+  return s + '<path d="M36 48 A14 14 0 0 1 64 48" fill="none" stroke="#c9973a" stroke-width="1.6"/><line x1="20" y1="48.5" x2="80" y2="48.5" stroke="#c9973a" stroke-width="1"/></svg>'; })();
+const AWD_STAMP = (() => {
+  const pt = (r, deg) => [100 + r * Math.cos(deg * Math.PI / 180), 100 - r * Math.sin(deg * Math.PI / 180)].map(v => v.toFixed(1));
+  const [x1, y1] = pt(68, 158), [x2, y2] = pt(68, 22), [b1, c1] = pt(76, 202), [b2, c2] = pt(76, 338);
+  return '<svg viewBox="0 0 200 200"><defs><filter id="ink" x="-5%" y="-5%" width="110%" height="110%">'
+    + '<feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="7" result="n"/>'
+    + '<feColorMatrix in="n" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -1.1 1.55" result="m"/>'
+    + '<feComposite in="SourceGraphic" in2="m" operator="in" result="t"/><feTurbulence type="turbulence" baseFrequency="0.04" numOctaves="2" seed="3" result="w"/>'
+    + '<feDisplacementMap in="t" in2="w" scale="1.6"/></filter>'
+    + '<path id="aT" d="M ' + x1 + ' ' + y1 + ' A 68 68 0 0 1 ' + x2 + ' ' + y2 + '"/><path id="aB" d="M ' + b1 + ' ' + c1 + ' A 76 76 0 0 0 ' + b2 + ' ' + c2 + '"/></defs>'
+    + '<g filter="url(#ink)" fill="#c0262d" stroke="#c0262d"><circle cx="100" cy="100" r="94" fill="none" stroke-width="6"/><circle cx="100" cy="100" r="86" fill="none" stroke-width="1.6"/><circle cx="100" cy="100" r="52" fill="none" stroke-width="1.6"/>'
+    + '<text stroke="none" font-family="Gowun Batang" font-weight="700" font-size="17" letter-spacing="3" text-anchor="middle"><textPath href="#aT" startOffset="50%">STAMP TOUR</textPath></text>'
+    + '<text stroke="none" font-family="Gowun Batang" font-weight="700" font-size="15.5" letter-spacing="2.4" text-anchor="middle"><textPath href="#aB" startOffset="50%">우신중학교 3학년부</textPath></text>'
+    + '<text x="22" y="106" stroke="none" font-size="13" text-anchor="middle">★</text><text x="178" y="106" stroke="none" font-size="13" text-anchor="middle">★</text>'
+    + '<rect x="18" y="82" width="164" height="36" rx="3" fill="#fffaf0" stroke-width="3.5"/><rect x="22" y="86" width="156" height="28" rx="2" fill="none" stroke-width="1.2"/>'
+    + '<text x="100" y="107.5" stroke="none" text-anchor="middle" font-family="Nanum Myeongjo" font-weight="800" font-size="19" textLength="132" lengthAdjust="spacingAndGlyphs">COMPLETED</text>'
+    + '<text x="100" y="72" stroke="none" text-anchor="middle" font-family="Nanum Myeongjo" font-weight="800" font-size="13" letter-spacing="2">완주 인증</text>'
+    + '<text x="100" y="138" stroke="none" text-anchor="middle" font-size="11" letter-spacing="2" font-family="Gowun Batang" font-weight="700">★ 2026 ★</text></g></svg>';
+})();
+
+const AWD_CERT_CSS = "@page{size:210mm 297mm;margin:0}*{box-sizing:border-box;margin:0;padding:0}"
+  + ".page{width:210mm;height:297mm;position:relative;overflow:hidden;background:radial-gradient(ellipse at 50% 40%,#fffdf7 0%,#fbf1df 70%,#f3e2c4 100%);break-after:page;font-family:'Gowun Batang',serif;color:#3b2219;-webkit-print-color-adjust:exact;print-color-adjust:exact}"
+  + ".page:last-child{break-after:auto}.no{position:absolute;left:30mm;top:30mm;font-size:11pt;color:#6b4334}"
+  + ".content{position:absolute;left:26mm;right:26mm;top:34mm;bottom:28mm;text-align:center}.sun{width:34mm;margin:0 auto 2mm;display:block}"
+  + ".eng{letter-spacing:4px;font-size:10.5pt;color:#a8782a;font-weight:700}h1{font-family:'Nanum Myeongjo';font-weight:800;font-size:40pt;letter-spacing:6px;margin:3mm 0 1mm}"
+  + ".sub{font-family:'Jua';font-size:13pt;color:#b0462f;letter-spacing:1px}.who{margin:15mm auto 0;font-size:15pt;line-height:1.9}.who .cls{font-size:13pt;color:#6b4334;letter-spacing:1px}"
+  + ".who .nm{font-family:'Nanum Myeongjo';font-weight:800;font-size:28pt;letter-spacing:10px;border-bottom:.4mm solid #c9973a;display:inline-block;padding:0 6mm 1mm;margin-top:1mm}"
+  + ".body{margin:13mm auto 0;width:140mm;font-size:14.5pt;line-height:2.05;text-align:left;word-break:keep-all}.body b{color:#8a3a22}"
+  + ".stamp{position:absolute;right:6mm;bottom:5mm;width:38mm;opacity:.9;transform:rotate(-14deg);mix-blend-mode:multiply}"
+  + ".date{position:absolute;left:0;right:0;bottom:26mm;font-size:14pt;letter-spacing:2px}.sign{position:absolute;left:0;right:0;bottom:8mm;font-family:'Nanum Myeongjo';font-weight:800;font-size:22pt;letter-spacing:8px}"
+  + ".foot{position:absolute;left:0;right:0;bottom:-6mm;font-size:8.5pt;letter-spacing:3px;color:#a8782a}";
+
+function certPageHTML(d) {
+  return '<div class="page">' + awdFrame(210, 297, "#4a2c21", "#b8862f", 9, 1) + '<div class="no">' + esc(d.no) + '</div><div class="content">'
+    + '<span class="sun">' + AWD_SUN + '</span><div class="eng">CERTIFICATE OF GROWTH</div><h1>전환기 성장 인증서</h1>'
+    + '<div class="sub">발자국마다 성공 경험을! 「성공하는 인생의 비밀」 STAMP TOUR</div>'
+    + '<div class="who"><div class="cls">' + esc(d.cls) + '</div><div class="nm">' + esc([...String(d.name)].join(" ")) + '</div></div>'
+    + '<p class="body">위 학생은 2026학년도 학교급 전환기 교육활동 <b>「성공하는 인생의 비밀」 스탬프 투어</b>의 모든 미션을 끝까지 성실하게 완주하였습니다. 발자국마다 쌓아 온 작은 성공 경험이 고등학교를 향한 힘찬 첫걸음이 되기를 응원하며 이 인증서를 드립니다.</p>'
+    + '<div class="stamp">' + AWD_STAMP + '</div><div class="date">' + esc(awdDate()) + '</div><div class="foot">WOOSHIN MIDDLE SCHOOL</div><div class="sign">우신중학교장</div></div></div>';
+}
+
+const AWD_THEMES = {
+  gold: { bg: "linear-gradient(160deg,#2a160f 0%,#4a2c21 55%,#2a160f 100%)", glow: "rgba(244,186,47,.28)", c: "#f1cf7a", c2: "#f1cf7a", ev: "#f1cf7a", text: "#fff8ea", sign: "#ffffff",
+    title: "font-family:'Black Han Sans';font-size:58rem;color:#ffd96b;-webkit-text-stroke:.7mm #fff1b8;text-shadow:0 1.2mm 0 #c8902c,0 2.4mm 0 #8a5a1a,0 4mm 0 rgba(0,0,0,.35)", rays: true, hearts: false, icon: "mic" },
+  love: { bg: "linear-gradient(160deg,#fff0f4 0%,#ffd9e4 50%,#ffc4d6 100%)", glow: "rgba(255,255,255,.85)", c: "#e0577f", c2: "#f29ab5", ev: "#c2365f", text: "#7a2a45", sign: "#c2365f",
+    title: "font-family:'Jua';font-size:66rem;color:#e8336b;text-shadow:1.4mm 0 0 #fff,-1.4mm 0 0 #fff,0 1.4mm 0 #fff,0 -1.4mm 0 #fff,1mm 1mm 0 #fff,-1mm -1mm 0 #fff,1mm -1mm 0 #fff,-1mm 1mm 0 #fff,0 3.4mm 0 #f7a3bd", rays: false, hearts: true, icon: "heart" }
+};
+function panelHTML(p) {
+  const T = AWD_THEMES[p.theme] || AWD_THEMES.gold, c = T.c;
+  let wr = '<svg viewBox="-60 -60 120 120">';
+  for (const side of [-1, 1]) for (let i = 0; i < 9; i++) { const deg = 110 + i * 17, r = 46, rad = deg * Math.PI / 180;
+    wr += '<g transform="translate(' + (side * -r * Math.cos(rad)).toFixed(2) + ',' + (r * Math.sin(rad)).toFixed(2) + ') rotate(' + (side > 0 ? 270 - deg : deg - 270) + ')">'
+      + '<ellipse cx="' + side * 5 + '" cy="0" rx="7" ry="2.8" fill="' + c + '" transform="rotate(' + side * -25 + ')"/><ellipse cx="' + side * -5 + '" cy="0" rx="7" ry="2.8" fill="' + c + '" opacity=".8" transform="rotate(' + side * 25 + ')"/></g>'; }
+  wr += '</svg>';
+  const icon = T.icon === "heart"
+    ? '<svg viewBox="0 0 64 64"><path d="M24 50S6 38 6 24a10 10 0 0 1 18-6 10 10 0 0 1 18 6c0 14-18 26-18 26z" fill="' + c + '" opacity=".75"/><path d="M40 56S22 44 22 30a10 10 0 0 1 18-6 10 10 0 0 1 18 6c0 14-18 26-18 26z" fill="' + c + '"/></svg>'
+    : '<svg viewBox="0 0 64 64"><rect x="22" y="4" width="20" height="34" rx="10" fill="' + c + '"/><path d="M14 28 a18 18 0 0 0 36 0" fill="none" stroke="' + c + '" stroke-width="4"/><rect x="30" y="46" width="4" height="10" fill="' + c + '"/><rect x="20" y="56" width="24" height="4" rx="2" fill="' + c + '"/></svg>';
+  let rays = "";
+  if (T.rays) { rays = '<svg viewBox="-100 -100 200 200" style="position:absolute;left:50%;top:44%;width:900mm;height:900mm;transform:translate(-50%,-50%);opacity:.045">';
+    for (let i = 0; i < 36; i++) { const a = i * 10, f = d => (100 * Math.cos(d * Math.PI / 180)).toFixed(1) + ' ' + (100 * Math.sin(d * Math.PI / 180)).toFixed(1); rays += '<path d="M0 0 L' + f(a - 2.5) + ' L' + f(a + 2.5) + 'z" fill="#fff"/>'; }
+    rays += '</svg>'; }
+  let hearts = "";
+  if (T.hearts) [[40,60,34,-15,"#ff9fbd"],[95,300,26,12,"#ffb7cb"],[60,190,18,-8,"#ff7fa5"],[505,70,30,14,"#ff9fbd"],[540,250,36,-12,"#ffb7cb"],[470,320,20,10,"#ff7fa5"],[150,42,14,20,"#ffc4d6"],[420,40,16,-20,"#ffc4d6"],[120,330,14,-25,"#ff9fbd"],[455,180,13,18,"#ffb7cb"],[30,260,16,5,"#ffc4d6"],[560,150,15,-6,"#ff9fbd"]]
+    .forEach(([x, y, w, r, col]) => { hearts += '<svg viewBox="0 0 64 60" style="position:absolute;left:' + x + 'mm;top:' + y + 'mm;width:' + w + 'mm;transform:rotate(' + r + 'deg);opacity:.9"><path d="M32 56S4 38 4 20a14 14 0 0 1 28-6 14 14 0 0 1 28 6c0 18-28 36-28 36z" fill="' + col + '"/><path d="M15 16a7 7 0 0 1 7-5" stroke="#fff" stroke-width="3.5" fill="none" stroke-linecap="round" opacity=".8"/></svg>'; });
+  return '<div class="pnl" style="background:' + T.bg + ';color:' + T.text + '"><div style="position:absolute;inset:0;background:radial-gradient(ellipse at 50% 42%,' + T.glow + ' 0%,transparent 62%)"></div>'
+    + rays + hearts + awdFrame(600, 400, T.c, T.c2, 6, 2.3)
+    + '<div class="in"><div class="ev" style="color:' + T.ev + '">' + esc(AWD.event) + '<small>WOOSHIN TEACHER &amp; STUDENT SONG FESTIVAL</small></div>'
+    + '<div class="badge"><div class="wr">' + wr + '</div><div class="ic">' + icon + '</div></div>'
+    + '<div class="ti" style="' + T.title + '">' + esc(p.title) + '</div><div class="en" style="color:' + T.ev + '">' + esc(p.eng) + '</div>'
+    + '<div class="ms">' + esc(p.msg).replace(/\n/g, "<br>") + '</div>'
+    + '<div class="bt" style="color:' + T.ev + '"><span>' + esc(awdDate("dot")) + '</span><b style="color:' + T.sign + '">' + esc(AWD.from) + '</b></div></div></div>';
+}
+const AWD_PANEL_CSS = "@page{size:600mm 400mm;margin:0}*{box-sizing:border-box;margin:0;padding:0}html{font-size:1mm}"
+  + ".pnl{width:600mm;height:400mm;position:relative;overflow:hidden;font-family:'Gowun Batang',serif;break-after:page;-webkit-print-color-adjust:exact;print-color-adjust:exact}.pnl:last-child{break-after:auto}"
+  + ".in{position:absolute;inset:34mm 40mm;text-align:center}.ev{font-family:'Jua';font-size:15rem;letter-spacing:1.2rem;margin-top:6mm}"
+  + ".ev small{display:block;font-family:'Gowun Batang';font-weight:700;font-size:8.5rem;letter-spacing:2.4rem;opacity:.85;margin-top:2mm}"
+  + ".badge{position:relative;width:62mm;height:62mm;margin:7mm auto 0}.badge .wr{position:absolute;inset:0}.badge .ic{position:absolute;inset:16mm}"
+  + ".ti{position:relative;margin-top:2mm;line-height:1.1;letter-spacing:2rem;white-space:nowrap}.en{font-weight:700;font-size:12rem;letter-spacing:3.4rem;margin-top:3mm}"
+  + ".ms{margin:16mm auto 0;width:420mm;font-size:13.5rem;line-height:1.75;word-break:keep-all;font-weight:700}"
+  + ".bt{position:absolute;left:0;right:0;bottom:6mm;display:flex;justify-content:center;align-items:baseline;gap:22mm;font-size:13rem}.bt b{font-family:'Jua';font-weight:400;font-size:19rem;letter-spacing:1rem}";
+
+/* 새 창에 띄우고 '인쇄 / PDF 저장' 버튼 제공 */
+function openPrintWin(title, css, pagesHTML, screenZoom) {
+  const w = window.open("", "_blank");
+  if (!w) return toast("팝업이 막혔어요. 브라우저에서 팝업을 허용해 주세요");
+  w.document.write('<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>' + esc(title) + '</title><link rel="stylesheet" href="' + AWD_FONTS + '"><style>' + css
+    + '@media screen{body{background:#e9e4dc;padding:70px 0 30px}.page,.pnl{margin:0 auto 24px;box-shadow:0 6px 24px rgba(0,0,0,.18);zoom:' + screenZoom + '}'
+    + '.bar{position:fixed;top:0;left:0;right:0;z-index:9;background:#4a2c21;color:#fff;padding:12px 18px;display:flex;gap:12px;align-items:center;font-family:sans-serif;font-size:15px}'
+    + '.bar button{background:#f4ba2f;color:#4a2c21;border:none;border-radius:8px;padding:8px 16px;font-size:15px;font-weight:700;cursor:pointer}}@media print{.bar{display:none}}</style></head><body>'
+    + '<div class="bar"><b>' + esc(title) + '</b><span style="opacity:.8">인쇄 창에서 대상을 \'PDF로 저장\'으로 바꾸면 파일로 저장돼요</span><button onclick="document.fonts.ready.then(function(){print()})" style="margin-left:auto">인쇄 / PDF 저장</button></div>'
+    + pagesHTML + '</body></html>');
+  w.document.close();
+}
+
+function drawAward(v) {
+  const total = CFG.stamps.length, cls = classesOf();
+  if (AWD.cls !== "all" && !cls.includes(Number(AWD.cls))) AWD.cls = "all";
+  const done = T.students.filter(s => total && cntOf(s) === total).sort((a, b) => a.cls - b.cls || a.num - b.num);
+  const list = AWD.cls === "all" ? done : done.filter(s => s.cls == AWD.cls);
+  v.innerHTML = `
+    <div class="sec">
+      <h3 class="jua">① 전환기 성장 인증서 (스탬프 투어 완주)</h3>
+      <p class="help" style="margin:0 0 8px">스탬프를 모두 모은 학생만 자동으로 골라 한 사람당 A4 한 장씩 만들어요. 번호는 반·번호 순으로 붙어요.</p>
+      <div class="toolbar">
+        <label class="chk">수여일 <input type="date" id="awDate" value="${esc(AWD.date)}"></label>
+        <label class="chk">번호 앞글자 <input id="awPre" value="${esc(AWD.prefix)}" style="width:110px"></label>
+        <select id="awCls"><option value="all">전체 반</option>${cls.map(c => `<option value="${c}" ${AWD.cls == c ? "selected" : ""}>${c}반</option>`).join("")}</select>
+      </div>
+      <div class="cards">
+        <div class="card"><div class="k">완주 학생</div><div class="v">${list.length}명</div></div>
+        <div class="card"><div class="k">전체 완주</div><div class="v">${done.length} / ${T.students.length}</div></div>
+      </div>
+      <div class="toolbar">
+        <button class="btn coral" id="awCert" ${list.length ? "" : "disabled"}>인증서 ${list.length}장 만들기</button>
+        <button class="btn light sm" id="awSample">샘플 1장 보기</button>
+      </div>
+      ${list.length ? `<p class="help">${list.map(s => `${s.cls}-${s.num} ${esc(s.name)}`).join(" · ")}</p>` : `<p class="help">아직 완주한 학생이 없어요.</p>`}
+    </div>
+    <div class="sec">
+      <h3 class="jua">② 가요제 시상 판넬 (600 × 400mm)</h3>
+      <p class="help" style="margin:0 0 8px">문구를 고친 뒤 <b>판넬 만들기</b>를 누르면 새 창이 열려요. 'PDF로 저장'해서 인쇄소에 우드락 판넬로 맡기시면 돼요.</p>
+      <div class="toolbar">
+        <label class="chk">행사명 <input id="awEv" value="${esc(AWD.event)}" style="width:260px"></label>
+        <label class="chk">수여 <input id="awFrom" value="${esc(AWD.from)}" style="width:170px"></label>
+      </div>
+      ${AWD.panels.map((p, i) => `<div class="sec" style="background:${p.theme === "love" ? "#fff5f8" : "#fffaf2"}">
+        <div class="toolbar">
+          <input data-pf="title" data-pi="${i}" value="${esc(p.title)}" style="font-weight:700;flex:1;min-width:180px">
+          <input data-pf="eng" data-pi="${i}" value="${esc(p.eng)}" style="flex:1;min-width:160px">
+          <select data-pf="theme" data-pi="${i}"><option value="gold" ${p.theme === "gold" ? "selected" : ""}>금색(우승)</option><option value="love" ${p.theme === "love" ? "selected" : ""}>분홍 하트</option></select>
+          <button class="btn sm" data-pmake="${i}">판넬 만들기</button>
+          ${AWD.panels.length > 1 ? `<button class="btn danger sm" data-pdel="${i}">✕</button>` : ""}
+        </div>
+        <textarea data-pf="msg" data-pi="${i}" style="min-height:64px">${esc(p.msg)}</textarea></div>`).join("")}
+      <div class="toolbar"><button class="btn light sm" id="awAdd">+ 상 추가</button><button class="btn sm" id="awAll">판넬 전부 한 번에 만들기</button></div>
+    </div>`;
+  $("#awDate").onchange = e => { AWD.date = e.target.value; saveAwd(); };
+  $("#awPre").oninput = e => { AWD.prefix = e.target.value; saveAwd(); };
+  $("#awCls").onchange = e => { AWD.cls = e.target.value; saveAwd(); drawAward(v); };
+  $("#awEv").oninput = e => { AWD.event = e.target.value; saveAwd(); };
+  $("#awFrom").oninput = e => { AWD.from = e.target.value; saveAwd(); };
+  v.querySelectorAll("[data-pf]").forEach(el => el.oninput = el.onchange = () => { AWD.panels[el.dataset.pi][el.dataset.pf] = el.value; saveAwd(); });
+  const certs = arr => arr.map((s, i) => certPageHTML({ no: `${AWD.prefix}${pad2(i + 1)}호`, cls: `3학년 ${s.cls}반 ${s.num}번`, name: s.name })).join("");
+  $("#awCert").onclick = () => openPrintWin(`전환기 성장 인증서 ${list.length}장`, AWD_CERT_CSS, certs(list), .75);
+  $("#awSample").onclick = () => openPrintWin("전환기 성장 인증서 (샘플)", AWD_CERT_CSS, certPageHTML({ no: `${AWD.prefix}01호`, cls: "3학년 ○반 ○번", name: "홍길동" }), .75);
+  v.querySelectorAll("[data-pmake]").forEach(b => b.onclick = () => { const p = AWD.panels[b.dataset.pmake]; openPrintWin(p.title + " 판넬", AWD_PANEL_CSS, panelHTML(p), .28); });
+  $("#awAll").onclick = () => openPrintWin("가요제 시상 판넬", AWD_PANEL_CSS, AWD.panels.map(panelHTML).join(""), .28);
+  $("#awAdd").onclick = () => { AWD.panels.push({ title: "새 상 이름", eng: "SPECIAL AWARD", msg: "상 문구를 입력하세요.", theme: "gold" }); saveAwd(); drawAward(v); };
+  v.querySelectorAll("[data-pdel]").forEach(b => b.onclick = () => { if (confirm(`'${AWD.panels[b.dataset.pdel].title}'을(를) 지울까요?`)) { AWD.panels.splice(Number(b.dataset.pdel), 1); saveAwd(); drawAward(v); } });
 }
 
 /* ---------- 탭4: 스탬프 항목 ---------- */
