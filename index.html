@@ -1296,7 +1296,7 @@ const AWD_CERT_CSS = "@page{size:210mm 297mm;margin:0}*{box-sizing:border-box;ma
   + ".eng{letter-spacing:4px;font-size:10.5pt;color:#a8782a;font-weight:700}h1{font-family:'Nanum Myeongjo';font-weight:800;font-size:40pt;letter-spacing:6px;margin:3mm 0 1mm}"
   + ".sub{font-family:'Jua';font-size:13pt;color:#b0462f;letter-spacing:1px}.who{margin:15mm auto 0;font-size:15pt;line-height:1.9}.who .cls{font-size:13pt;color:#6b4334;letter-spacing:1px}"
   + ".who .nm{font-family:'Nanum Myeongjo';font-weight:800;font-size:28pt;letter-spacing:10px;border-bottom:.4mm solid #c9973a;display:inline-block;padding:0 6mm 1mm;margin-top:1mm}"
-  + ".body{margin:13mm auto 0;width:140mm;font-size:14.5pt;line-height:2.05;text-align:justify;text-align-last:center;word-break:normal}.body b{color:#8a3a22}"
+  + ".body{margin:13mm auto 0;width:140.5mm;font-size:14.5pt;line-height:2.05;word-break:keep-all}.body span{display:block;white-space:nowrap;text-align:left}.body b{color:#8a3a22}"
   + ".stamp{position:absolute;right:6mm;bottom:5mm;width:38mm;opacity:.9;transform:rotate(-14deg);mix-blend-mode:multiply}"
   + ".date{position:absolute;left:0;right:0;bottom:26mm;font-size:14pt;letter-spacing:2px}.sign{position:absolute;left:0;right:0;bottom:8mm;font-family:'Nanum Myeongjo';font-weight:800;font-size:22pt;letter-spacing:8px}"
   + ".foot{position:absolute;left:0;right:0;bottom:-6mm;font-size:8.5pt;letter-spacing:3px;color:#a8782a}";
@@ -1306,7 +1306,7 @@ function certPageHTML(d) {
     + '<span class="sun">' + AWD_SUN + '</span><div class="eng">CERTIFICATE OF GROWTH</div><h1>전환기 성장 인증서</h1>'
     + '<div class="sub">발자국마다 성공 경험을! 「성공하는 인생의 비밀」 STAMP TOUR</div>'
     + '<div class="who"><div class="cls">' + esc(d.cls) + '</div><div class="nm">' + esc([...String(d.name)].join(" ")) + '</div></div>'
-    + '<p class="body">위 학생은 2026학년도 학교급 전환기 교육활동 <b>「성공하는 인생의 비밀」 스탬프 투어</b>의 모든 미션을 끝까지 성실하게 완주하였습니다. 발자국마다 쌓아 온 작은 성공 경험이 고등학교를 향한 힘찬 첫걸음이 되기를 응원하며 이 인증서를 드립니다.</p>'
+    + '<p class="body"><span>위 학생은 2026학년도 학교급 전환기 교육활동 <b>「성공하는</b></span><span><b>인생의 비밀」 스탬프 투어</b>의 모든 미션을 끝까지 성실하게</span><span>완주하였습니다. 발자국마다 쌓아 온 작은 성공 경험이 고등학교를</span><span>향한 힘찬 첫걸음이 되기를 응원하며 이 인증서를 드립니다.</span></p>'
     + '<div class="stamp">' + AWD_STAMP + '</div><div class="date">' + esc(awdDate()) + '</div><div class="foot">WOOSHIN MIDDLE SCHOOL</div><div class="sign">우신중학교장</div></div></div>';
 }
 
@@ -1359,7 +1359,7 @@ function openPrintWin(title, css, pagesHTML, screenZoom) {
     + '.bar{position:fixed;top:0;left:0;right:0;z-index:9;background:#4a2c21;color:#fff;padding:12px 18px;display:flex;gap:12px;align-items:center;font-family:sans-serif;font-size:15px}'
     + '.bar button{background:#f4ba2f;color:#4a2c21;border:none;border-radius:8px;padding:8px 16px;font-size:15px;font-weight:700;cursor:pointer}}@media print{.bar{display:none}}</style></head><body>'
     + '<div class="bar"><b>' + esc(title) + '</b><span style="opacity:.8">인쇄 창에서 대상을 \'PDF로 저장\'으로 바꾸면 파일로 저장돼요</span><button onclick="document.fonts.ready.then(function(){print()})" style="margin-left:auto">인쇄 / PDF 저장</button></div>'
-    + pagesHTML + '</body></html>');
+    + pagesHTML + '<script>function fitBody(){document.querySelectorAll(\'.body\').forEach(function(b){var W=b.clientWidth;b.querySelectorAll(\'span\').forEach(function(s){s.style.letterSpacing=\'0\';s.style.wordSpacing=\'0\';s.style.display=\'inline-block\';var w=s.getBoundingClientRect().width,t=s.textContent,n=t.length,k=(t.match(/ /g)||[]).length,x=Math.max(0,W-w-1);s.style.display=\'block\';if(n>1)s.style.letterSpacing=(x*.5/(n-1))+\'px\';if(k)s.style.wordSpacing=(x*.5/k)+\'px\';});});}document.fonts.ready.then(fitBody);<\/script></body></html>');
   w.document.close();
 }
 
