@@ -644,19 +644,24 @@ function showStudentLogin(msg = "") {
     const cls = $("#cls").value, num = $("#num").value, pin = $("#pin").value;
     $("#err").textContent = "확인 중…";
     const h = await hashId(cls, num, pin);
-    let first = true, dead = false;
-    const u1 = DB.watchStudent(h, s => {
-      if (dead) return;
-      if (!s) { if (first) { dead = true; setTimeout(stop, 0); $("#err").textContent = "반·번호·PIN을 다시 확인하세요."; } return; }
-      first = false; ST.s = s; ST.h = h; schedulePop(renderBoard(s, h));
-    });
-    const u2 = DB.watchRank(r => {
-      ST.rank = r; const b = $("#rkbtn"); if (b) b.style.display = r && r.on ? "" : "none";
-      if (ST.s) schedulePop(Math.max(300, ST.until - Date.now()));
-    });
-    unsub = () => { u1(); u2(); clearTimeout(ST.timer); ST = { s: null, h: null, rank: null, timer: null, until: 0 }; closeSpop(); };
+    enterStudent(h, false);
   };
   $("#tlink").onclick = showTeacher;
+}
+/* 학생 입장: 한 번 들어오면 이 기기에 기억 → 새로고침해도 유지 ('나가기'를 누르면 지워짐) */
+function enterStudent(h, auto) {
+  let first = true, dead = false;
+  const u1 = DB.watchStudent(h, s => {
+    if (dead) return;
+    if (!s) { if (first) { dead = true; setTimeout(stop, 0); LS.set("st_me", null); const e = $("#err"); if (e) e.textContent = auto ? "다시 로그인해 주세요." : "반·번호·PIN을 다시 확인하세요."; } return; }
+    if (first) LS.set("st_me", h);
+    first = false; ST.s = s; ST.h = h; schedulePop(renderBoard(s, h));
+  });
+  const u2 = DB.watchRank(r => {
+    ST.rank = r; const b = $("#rkbtn"); if (b) b.style.display = r && r.on ? "" : "none";
+    if (ST.s) schedulePop(Math.max(300, ST.until - Date.now()));
+  });
+  unsub = () => { u1(); u2(); clearTimeout(ST.timer); ST = { s: null, h: null, rank: null, timer: null, until: 0 }; closeSpop(); };
 }
 
 function renderBoard(s, h) {
@@ -697,7 +702,7 @@ function renderBoard(s, h) {
     <p style="text-align:center;margin-top:22px"><button class="btn sm rkbtn" id="rkbtn" style="display:${ST.rank && ST.rank.on ? "" : "none"}">🏆 랭킹 보기</button>
       <button class="btn light sm" id="out">나가기</button></p>`,
     `<button class="sndbtn" id="snd" title="효과음">${sound ? "🔊" : "🔈"}</button>`);
-  $("#out").onclick = () => showStudentLogin();
+  $("#out").onclick = () => { LS.set("st_me", null); showStudentLogin(); };
   $("#rkbtn").onclick = () => { if (ST.rank && ST.rank.on) showRankPop(ST.rank, s, h); };
   $("#snd").onclick = () => { LS.set("st_sound", !soundOn()); $("#snd").textContent = soundOn() ? "🔊" : "🔈"; if (soundOn()) SFX.thump(); };
 
@@ -1559,7 +1564,10 @@ function drawAdmin(v) {
     app.innerHTML = frame(`<p class="err">연결에 실패했습니다. 인터넷 연결이나 Firebase 설정값을 확인하세요.</p>`);
     return;
   }
-  location.hash === "#teacher" ? showTeacher() : showStudentLogin();
+  const me = LS.get("st_me", null);
+  if (location.hash === "#teacher") showTeacher();
+  else if (me) { showStudentLogin(); $("#err").textContent = "불러오는 중…"; enterStudent(me, true); }
+  else showStudentLogin();
 })();
 </script>
 </body>
