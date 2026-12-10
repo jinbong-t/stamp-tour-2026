@@ -1260,7 +1260,7 @@ function drawRoster(v) {
 
 /* ---------- 탭: 인증서 · 상장 (완주 인증서 일괄 출력 + 시상 판넬) ---------- */
 const AWD_FONTS = "https://fonts.googleapis.com/css2?family=Nanum+Myeongjo:wght@800&family=Gowun+Batang:wght@400;700&family=Jua&family=Black+Han+Sans&display=swap";
-const AWD = Object.assign({ date: "2026-12-18", prefix: "제 2026-", cls: "all",
+const AWD = Object.assign({ date: "2026-12-17", prefix: "제 2026-", cls: "all",
   panels: [
     { title: "환상의 사제 하모니상", eng: "BEST HARMONY AWARD", msg: "선생님과 학생이 한마음으로 무대를 만들어\n가장 아름다운 하모니를 들려준 팀에게 이 상을 드립니다.", theme: "gold" },
     { title: "베스트 커플상", eng: "BEST COUPLE AWARD", msg: "무대 위 찰떡 호흡으로 모두를 웃고 설레게 한\n최고의 커플에게 이 상을 드립니다.", theme: "love" }
@@ -1344,7 +1344,7 @@ function panelHTML(p) {
     + '<div class="badge"><div class="wr">' + wr + '</div><div class="ic">' + icon + '</div></div>'
     + '<div class="ti" style="' + T.title + '">' + esc(p.title) + '</div><div class="en" style="color:' + T.ev + '">' + esc(p.eng) + '</div>'
     + '<div class="ms">' + esc(p.msg).replace(/\n/g, "<br>") + '</div>'
-    + '<div class="bt" style="color:' + T.ev + '"><span>' + esc(awdDate("dot")) + '</span><b style="color:' + T.sign + '">' + esc(AWD.from) + '</b></div></div></div>';
+    + '<div class="bt" style="color:' + T.ev + '"><b style="color:' + T.sign + '">' + esc(AWD.from) + '</b></div></div></div>';
 }
 const AWD_PANEL_CSS = "@page{size:600mm 400mm;margin:0}*{box-sizing:border-box;margin:0;padding:0}html{font-size:1mm}"
   + ".pnl{width:600mm;height:400mm;position:relative;overflow:hidden;font-family:'Gowun Batang',serif;break-after:page;-webkit-print-color-adjust:exact;print-color-adjust:exact}.pnl:last-child{break-after:auto}"
